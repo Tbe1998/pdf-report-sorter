@@ -31,7 +31,9 @@ jobs:
   # 2) Windows 构建：嵌入图标 → 控制台版自检 → GUI 版打包
   build:
     needs: test
-    runs-on: windows-latest
+    # 公开仓库安全策略：pull_request 固定走 GitHub 托管机（零信任外部代码）；
+    # 只有 push / workflow_dispatch 才落到自建 self-hosted（tbei-win11）。
+    runs-on: ${{ (github.event_name == 'pull_request') && fromJSON('["windows-latest"]') || fromJSON('["self-hosted","win11"]') }}
     steps:
       - uses: actions/checkout@v4
 
