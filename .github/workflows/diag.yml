@@ -1,0 +1,76 @@
+
+name: diag-boot
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: [self-hosted, win11]
+    timeout-minutes: 15
+    steps:
+      - name: Collect boot diagnostics
+        shell: powershell
+        run: |
+          [Console]::OutputEncoding=[System.Text.Encoding]::UTF8
+          $os = Get-CimInstance Win32_OperatingSystem
+          $cs = Get-CimInstance Win32_ComputerSystem
+          "=== HOST: $env:COMPUTERNAME  USER: $env:USERNAME"
+          "=== MODEL: $($cs.Manufacturer) $($cs.Model)"
+          "=== NOW: $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))"
+          "=== LASTBOOT: $($os.LastBootUpTime)"
+          "=== UPTIME: $((Get-Date) - $os.LastBootUpTime)"
+          ""
+          "=== SYSTEM LOG (selected ids) last 3 days ==="
+          $ids = 41,42,1001,6005,6006,6008,6013,1074,109,12,13,1101,1201,153,157,129,51,98,140
+          Get-WinEvent -FilterHashtable @{LogName='System'; StartTime=(Get-Date).AddDays(-3)} -ErrorAction SilentlyContinue |
+            Where-Object { $ids -contains $_.Id } | Sort-Object TimeCreated |
+            ForEach-Object {
+              $m = ($_.Message -replace "`r?`n"," ")
+              if ($m.Length -gt 350) { $m = $m.Substring(0,350) }
+              "$($_.TimeCreated.ToString('MM-dd HH:mm:ss')) [$($_.Id)] $($_.ProviderName)/$($_.LevelDisplayName): $m"
+            }
+          ""
+          "=== KERNEL-POWER / WHEA / BugCheck all (last 20) ==="
+          Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-Kernel-Power','Microsoft-Windows-WHEA-Logger','Microsoft-Windows-WER-SystemErrorReporting'} -MaxEvents 25 -ErrorAction SilentlyContinue |
+            Sort-Object TimeCreated |
+            ForEach-Object {
+              $m = ($_.Message -replace "`r?`n"," ")
+              if ($m.Length -gt 250) { $m = $m.Substring(0,250) }
+              "$($_.TimeCreated.ToString('MM-dd HH:mm:ss')) [$($_.Id)] $($_.ProviderName): $m"
+            }
+          ""
+          "=== EVENT 41 RAW XML (latest) ==="
+          $e41 = Get-WinEvent -FilterHashtable @{LogName='System'; Id=41} -MaxEvents 1 -ErrorAction SilentlyContinue
+          if ($e41) { $e41.TimeCreated; $e41.Message; $e41.ToXml() } else { "no event 41" }
+          ""
+          "=== MINIDUMPS ==="
+          Get-ChildItem C:\Windows\Minidump -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 6 | ForEach-Object { "$($_.LastWriteTime) $($_.Name) $($_.Length)" }
+          $md = Get-Item C:\Windows\MEMORY.DMP -ErrorAction SilentlyContinue
+          if ($md) { "MEMORY.DMP $($md.LastWriteTime) $($md.Length)" } else { "no MEMORY.DMP" }
+          ""
+          "=== SYS/APPLICATION ERRORS at boot window ==="
+          Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2; StartTime=(Get-Date).AddDays(-1)} -MaxEvents 20 -ErrorAction SilentlyContinue |
+            ForEach-Object {
+              $m = ($_.Message -replace "`r?`n"," ")
+              if ($m.Length -gt 200) { $m = $m.Substring(0,200) }
+              "$($_.TimeCreated.ToString('MM-dd HH:mm:ss')) [$($_.Id)] $($_.ProviderName): $m"
+            }
+          ""
+          "=== LAST 25 SYSTEM EVENTS (raw order) ==="
+          Get-WinEvent -LogName System -MaxEvents 25 -ErrorAction SilentlyContinue |
+            ForEach-Object {
+              $m = ($_.Message -replace "`r?`n"," ")
+              if ($m.Length -gt 160) { $m = $m.Substring(0,160) }
+              "$($_.TimeCreated.ToString('MM-dd HH:mm:ss')) [$($_.Id)] $($_.ProviderName): $m"
+            }
+          ""
+          "=== DISK HEALTH ==="
+          Get-PhysicalDisk -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FriendlyName) media=$($_.MediaType) health=$($_.HealthStatus) size=$([math]::Round($_.Size/1GB,1))GB" }
+          ""
+          "=== RECENT HOTFIX (last 5) ==="
+          Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 5 | ForEach-Object { "$($_.HotFixID) $($_.InstalledOn)" }
+          ""
+          "=== PENDING REBOOT FLAGS ==="
+          "CBS: " + (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')
+          "WU:  " + (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\WindowsUpdate\Auto Update\RebootRequired')
+          "PFRO:" + (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\PendingFileRenameOperations')
