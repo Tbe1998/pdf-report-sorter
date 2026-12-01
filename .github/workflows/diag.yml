@@ -12,65 +12,53 @@ jobs:
         shell: powershell
         run: |
           [Console]::OutputEncoding=[System.Text.Encoding]::UTF8
-          $os = Get-CimInstance Win32_OperatingSystem
-          $cs = Get-CimInstance Win32_ComputerSystem
-          "=== HOST: $env:COMPUTERNAME  USER: $env:USERNAME"
-          "=== MODEL: $($cs.Manufacturer) $($cs.Model)"
-          "=== NOW: $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))"
-          "=== LASTBOOT: $($os.LastBootUpTime)"
-          "=== UPTIME: $((Get-Date) - $os.LastBootUpTime)"
+          "### NOW $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  LASTBOOT $((Get-CimInstance Win32_OperatingSystem).LastBootUpTime)"
           ""
-          "=== SYSTEM LOG (selected ids) last 3 days ==="
-          $ids = 41,42,1001,6005,6006,6008,6013,1074,109,12,13,1101,1201,153,157,129,51,98,140
-          Get-WinEvent -FilterHashtable @{LogName='System'; StartTime=(Get-Date).AddDays(-3)} -ErrorAction SilentlyContinue |
-            Where-Object { $ids -contains $_.Id } | Sort-Object TimeCreated |
-            ForEach-Object {
-              $m = ($_.Message -replace "`r?`n"," ")
-              if ($m.Length -gt 350) { $m = $m.Substring(0,350) }
-              "$($_.TimeCreated.ToString('MM-dd HH:mm:ss')) [$($_.Id)] $($_.ProviderName)/$($_.LevelDisplayName): $m"
-            }
+          "=== [A] ALL System events 2026-12-01 11:20..11:31 ==="
+          Get-WinEvent -FilterHashtable @{LogName='System'; StartTime=[datetime]'2026-12-01 11:20:00'; EndTime=[datetime]'2026-12-01 11:31:00'} -ErrorAction SilentlyContinue |
+            Sort-Object TimeCreated | ForEach-Object {
+              $m = ($_.Message -replace "`r?`n"," "); if ($m.Length -gt 220) { $m = $m.Substring(0,220) }
+              "$($_.TimeCreated.ToString('HH:mm:ss')) [$($_.Id)] $($_.ProviderName): $m" }
           ""
-          "=== KERNEL-POWER / WHEA / BugCheck all (last 20) ==="
-          Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-Kernel-Power','Microsoft-Windows-WHEA-Logger','Microsoft-Windows-WER-SystemErrorReporting'} -MaxEvents 25 -ErrorAction SilentlyContinue |
-            Sort-Object TimeCreated |
-            ForEach-Object {
-              $m = ($_.Message -replace "`r?`n"," ")
-              if ($m.Length -gt 250) { $m = $m.Substring(0,250) }
-              "$($_.TimeCreated.ToString('MM-dd HH:mm:ss')) [$($_.Id)] $($_.ProviderName): $m"
-            }
+          "=== [B] Setup log last 5 days ==="
+          Get-WinEvent -FilterHashtable @{LogName='Setup'; StartTime=(Get-Date).AddDays(-5)} -ErrorAction SilentlyContinue |
+            Sort-Object TimeCreated | ForEach-Object {
+              $m = ($_.Message -replace "`r?`n"," "); if ($m.Length -gt 200) { $m = $m.Substring(0,200) }
+              "$($_.TimeCreated.ToString('MM-dd HH:mm:ss')) [$($_.Id)] $($_.ProviderName): $m" }
           ""
-          "=== EVENT 41 RAW XML (latest) ==="
-          $e41 = Get-WinEvent -FilterHashtable @{LogName='System'; Id=41} -MaxEvents 1 -ErrorAction SilentlyContinue
-          if ($e41) { $e41.TimeCreated; $e41.Message; $e41.ToXml() } else { "no event 41" }
+          "=== [C] WindowsUpdateClient system events last 5 days ==="
+          Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-WindowsUpdateClient'; StartTime=(Get-Date).AddDays(-5)} -ErrorAction SilentlyContinue |
+            Sort-Object TimeCreated | ForEach-Object {
+              $m = ($_.Message -replace "`r?`n"," "); if ($m.Length -gt 200) { $m = $m.Substring(0,200) }
+              "$($_.TimeCreated.ToString('MM-dd HH:mm:ss')) [$($_.Id)] $m" }
           ""
-          "=== MINIDUMPS ==="
-          Get-ChildItem C:\Windows\Minidump -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 6 | ForEach-Object { "$($_.LastWriteTime) $($_.Name) $($_.Length)" }
-          $md = Get-Item C:\Windows\MEMORY.DMP -ErrorAction SilentlyContinue
-          if ($md) { "MEMORY.DMP $($md.LastWriteTime) $($md.Length)" } else { "no MEMORY.DMP" }
+          "=== [D] Application events 2026-12-01 11:20..11:31 ==="
+          Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=[datetime]'2026-12-01 11:20:00'; EndTime=[datetime]'2026-12-01 11:31:00'} -ErrorAction SilentlyContinue |
+            Sort-Object TimeCreated | ForEach-Object {
+              $m = ($_.Message -replace "`r?`n"," "); if ($m.Length -gt 200) { $m = $m.Substring(0,200) }
+              "$($_.TimeCreated.ToString('HH:mm:ss')) [$($_.Id)] $($_.ProviderName): $m" }
           ""
-          "=== SYS/APPLICATION ERRORS at boot window ==="
-          Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2; StartTime=(Get-Date).AddDays(-1)} -MaxEvents 20 -ErrorAction SilentlyContinue |
-            ForEach-Object {
-              $m = ($_.Message -replace "`r?`n"," ")
-              if ($m.Length -gt 200) { $m = $m.Substring(0,200) }
-              "$($_.TimeCreated.ToString('MM-dd HH:mm:ss')) [$($_.Id)] $($_.ProviderName): $m"
-            }
+          "=== [E] All 1074/41/6008 events 30 days ==="
+          Get-WinEvent -FilterHashtable @{LogName='System'; Id=1074,41,6008; StartTime=(Get-Date).AddDays(-30)} -ErrorAction SilentlyContinue |
+            Sort-Object TimeCreated | ForEach-Object {
+              $m = ($_.Message -replace "`r?`n"," "); if ($m.Length -gt 300) { $m = $m.Substring(0,300) }
+              "$($_.TimeCreated.ToString('MM-dd HH:mm:ss')) [$($_.Id)] $($_.ProviderName): $m" }
           ""
-          "=== LAST 25 SYSTEM EVENTS (raw order) ==="
-          Get-WinEvent -LogName System -MaxEvents 25 -ErrorAction SilentlyContinue |
-            ForEach-Object {
-              $m = ($_.Message -replace "`r?`n"," ")
-              if ($m.Length -gt 160) { $m = $m.Substring(0,160) }
-              "$($_.TimeCreated.ToString('MM-dd HH:mm:ss')) [$($_.Id)] $($_.ProviderName): $m"
-            }
+          "=== [F] Hotfix + Uptime history (6013) 7 days ==="
+          Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 6 | ForEach-Object { "$($_.HotFixID) $($_.InstalledOn)" }
+          Get-WinEvent -FilterHashtable @{LogName='System'; Id=6013; StartTime=(Get-Date).AddDays(-7)} -ErrorAction SilentlyContinue |
+            Sort-Object TimeCreated | ForEach-Object { "$($_.TimeCreated.ToString('MM-dd HH:mm:ss')) uptime $($_.Message -replace '[^0-9]','')" }
           ""
-          "=== DISK HEALTH ==="
-          Get-PhysicalDisk -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FriendlyName) media=$($_.MediaType) health=$($_.HealthStatus) size=$([math]::Round($_.Size/1GB,1))GB" }
+          "=== [G] Scheduled tasks that ran today 04:00-12:00 ==="
+          Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-TaskScheduler/Operational'; StartTime=(Get-Date).Date} -ErrorAction SilentlyContinue |
+            Where-Object { $_.Id -eq 129 -or $_.Id -eq 100 } | Select-Object -First 40 | ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss')) [$($_.Id)] $($_.Message -replace "`r?`n"," ")" }
           ""
-          "=== RECENT HOTFIX (last 5) ==="
-          Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 5 | ForEach-Object { "$($_.HotFixID) $($_.InstalledOn)" }
+          "=== [H] Power settings / last wake ==="
+          powercfg /lastwake
+          powercfg /a
           ""
-          "=== PENDING REBOOT FLAGS ==="
-          "CBS: " + (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')
-          "WU:  " + (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\WindowsUpdate\Auto Update\RebootRequired')
-          "PFRO:" + (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\PendingFileRenameOperations')
+          "=== [I] Services crashed / disk errors 3 days ==="
+          Get-WinEvent -FilterHashtable @{LogName='System'; Level=1,2; StartTime=(Get-Date).AddDays(-3)} -ErrorAction SilentlyContinue |
+            Select-Object -First 40 | ForEach-Object {
+              $m = ($_.Message -replace "`r?`n"," "); if ($m.Length -gt 180) { $m = $m.Substring(0,180) }
+              "$($_.TimeCreated.ToString('MM-dd HH:mm:ss')) [$($_.Id)] $($_.ProviderName): $m" }
